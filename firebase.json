@@ -1,0 +1,12 @@
+{
+  "firestore": {
+    "database": "ai-studio-livret-fdd9c758-7ce3-4f09-b894-5993342bde7f",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "auth": { "port": 9099 },
+    "firestore": { "host": "127.0.0.1", "port": 8085 },
+    "ui": { "enabled": true, "port": 4000 }
+  }
+}

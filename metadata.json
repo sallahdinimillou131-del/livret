@@ -1,0 +1,6 @@
+{
+  "name": "Livret",
+  "description": "Daily management ledger and dashboard for independent retail shop owners: summarized sales, returns, purchases, operating expenses, cash counts, and periodic stocktakes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,854 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.get('email_verified', false) == true ||
+        (request.auth.token.get('phone_number', '') is string &&
+          request.auth.token.get('phone_number', '').size() >= 6)
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidNonNegNumber(n, maxVal) {
+      return (n is int || n is float) && n >= 0 && n <= maxVal;
+    }
+
+    function isValidPosNumber(n, maxVal) {
+      return (n is int || n is float) && n > 0 && n <= maxVal;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, key, maxVal) {
+      return !(key in data) || isValidNonNegNumber(data[key], maxVal);
+    }
+
+    function isValidPaymentMethod(m) {
+      return m in ['cash', 'card', 'transfer', 'credit'];
+    }
+
+    function callerEmail() {
+      return request.auth.token.get('email', '').lower();
+    }
+
+    function isOwner() {
+      return isSignedIn() &&
+        request.auth.token.get('email_verified', false) == true &&
+        callerEmail() == 'sallahdinimillou131@gmail.com';
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string &&
+        id.size() >= 3 &&
+        id.size() <= 200 &&
+        id.matches('^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$');
+    }
+
+    function isAuthorizedAccount() {
+      return isOwner() || (
+        isSignedIn() &&
+        request.auth.token.get('email_verified', false) == true &&
+        callerEmail().size() >= 3 &&
+        isValidEmailDocId(callerEmail()) &&
+        exists(/databases/$(database)/documents/authorizedUsers/$(callerEmail())) &&
+        get(/databases/$(database)/documents/authorizedUsers/$(callerEmail())).data.status == 'active'
+      );
+    }
+
+    function isValidAuthorizedUser(data, emailKey) {
+      return data.keys().hasAll(['email', 'status', 'grantedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'customerName', 'note', 'status', 'grantedBy', 'createdAt', 'updatedAt']) &&
+        data.email is string &&
+        data.email == emailKey &&
+        isValidEmailDocId(data.email) &&
+        data.email == data.email.lower() &&
+        isValidOptionalString(data, 'customerName', 120) &&
+        isValidOptionalString(data, 'note', 400) &&
+        data.status in ['active', 'suspended', 'revoked'] &&
+        data.grantedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isStoreOwnerByParent(storeId) {
+      return isAuthorizedAccount() &&
+        exists(/databases/$(database)/documents/stores/$(storeId)) &&
+        get(/databases/$(database)/documents/stores/$(storeId)).data.ownerUid == request.auth.uid;
+    }
+
+    // --- Validation Blueprints (called on BOTH create and update) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'storeId', 'displayName', 'locale', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'storeId', 'displayName', 'email', 'phoneNumber', 'locale', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isValidId(data.storeId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidOptionalString(data, 'email', 200) &&
+        isValidOptionalString(data, 'phoneNumber', 32) &&
+        data.locale in ['en', 'fr', 'it'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProfitEstimation(est) {
+      return est is map &&
+        est.keys().hasAll(['enabled', 'openingStockValue', 'closingStockValue']) &&
+        est.keys().hasOnly(['enabled', 'openingStockValue', 'closingStockValue']) &&
+        est.enabled is bool &&
+        (est.openingStockValue == null || isValidNonNegNumber(est.openingStockValue, 1000000000)) &&
+        (est.closingStockValue == null || isValidNonNegNumber(est.closingStockValue, 1000000000));
+    }
+
+    function isValidStore(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'storeName', 'ownerName', 'activity',
+          'locale', 'currency', 'dateFormat', 'timezone', 'expenseCategories',
+          'profitEstimation', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'storeName', 'ownerName', 'activity',
+          'locale', 'currency', 'dateFormat', 'timezone', 'expenseCategories',
+          'profitEstimation', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        isValidId(data.storeId) &&
+        data.ownerUid == request.auth.uid &&
+        isValidId(data.ownerUid) &&
+        data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 120 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        data.activity in ['grocery', 'general_retail', 'bakery_depot', 'hardware', 'other'] &&
+        data.locale in ['en', 'fr', 'it'] &&
+        data.currency in ['EUR', 'USD', 'MAD', 'GBP', 'XOF', 'CAD', 'CHF'] &&
+        data.dateFormat in ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'] &&
+        data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64 &&
+        data.expenseCategories is list &&
+        data.expenseCategories.size() >= 1 &&
+        data.expenseCategories.size() <= 25 &&
+        data.expenseCategories[0] is string &&
+        data.expenseCategories[0].size() >= 1 &&
+        data.expenseCategories[0].size() <= 80 &&
+        isValidProfitEstimation(data.profitEstimation) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBreakdown(b) {
+      return b is map &&
+        b.keys().hasAll(['cash', 'card', 'transfer', 'credit']) &&
+        b.keys().hasOnly(['cash', 'card', 'transfer', 'credit']) &&
+        isValidNonNegNumber(b.cash, 100000000) &&
+        isValidNonNegNumber(b.card, 100000000) &&
+        isValidNonNegNumber(b.transfer, 100000000) &&
+        isValidNonNegNumber(b.credit, 100000000);
+    }
+
+    function isValidDailySummary(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'kind', 'date', 'totalAmount',
+          'hasBreakdown', 'breakdown', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'kind', 'date', 'totalAmount',
+          'hasBreakdown', 'breakdown', 'note', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        data.kind == 'sale' &&
+        isValidDateStr(data.date) &&
+        isValidPosNumber(data.totalAmount, 100000000) &&
+        data.hasBreakdown is bool &&
+        isValidBreakdown(data.breakdown) &&
+        (!data.hasBreakdown || (
+          (data.breakdown.cash + data.breakdown.card + data.breakdown.transfer + data.breakdown.credit) <= data.totalAmount + 0.001
+        )) &&
+        isValidOptionalString(data, 'note', 300) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReturnRecord(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'kind', 'date', 'amount',
+          'refundMethod', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'kind', 'date', 'amount',
+          'refundMethod', 'reason', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        data.kind == 'return' &&
+        isValidDateStr(data.date) &&
+        isValidPosNumber(data.amount, 100000000) &&
+        isValidPaymentMethod(data.refundMethod) &&
+        isValidOptionalString(data, 'reason', 300) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseRecord(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'kind', 'date', 'totalAmount',
+          'paidAmount', 'paymentMethod', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'kind', 'date', 'totalAmount',
+          'paidAmount', 'paymentMethod', 'supplier', 'note', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        data.kind == 'purchase' &&
+        isValidDateStr(data.date) &&
+        isValidPosNumber(data.totalAmount, 100000000) &&
+        isValidNonNegNumber(data.paidAmount, 100000000) &&
+        data.paidAmount <= data.totalAmount + 0.001 &&
+        isValidPaymentMethod(data.paymentMethod) &&
+        isValidOptionalString(data, 'supplier', 160) &&
+        isValidOptionalString(data, 'note', 300) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpenseRecord(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'kind', 'date', 'amount',
+          'category', 'paymentMethod', 'isCash', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'kind', 'date', 'amount',
+          'category', 'paymentMethod', 'isCash', 'description', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        data.kind == 'expense' &&
+        isValidDateStr(data.date) &&
+        isValidPosNumber(data.amount, 100000000) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        isValidPaymentMethod(data.paymentMethod) &&
+        data.isCash is bool &&
+        data.isCash == (data.paymentMethod == 'cash') &&
+        isValidOptionalString(data, 'description', 300) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCashMovement(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'kind', 'movementType', 'date',
+          'amount', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'kind', 'movementType', 'date',
+          'amount', 'expectedAtCount', 'note', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        data.kind == 'cash' &&
+        data.movementType in ['opening', 'deposit', 'withdrawal', 'owner_draw', 'cash_count'] &&
+        isValidDateStr(data.date) &&
+        (data.movementType == 'cash_count'
+          ? isValidNonNegNumber(data.amount, 100000000)
+          : isValidPosNumber(data.amount, 100000000)) &&
+        (!( 'expectedAtCount' in data ) || ((data.expectedAtCount is int || data.expectedAtCount is float) && data.expectedAtCount >= -100000000 && data.expectedAtCount <= 100000000)) &&
+        isValidOptionalString(data, 'note', 300) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStockItem(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'name', 'category', 'unit',
+          'lastCountedQty', 'lastCountDate', 'minThreshold', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'name', 'category', 'unit',
+          'lastCountedQty', 'lastCountDate', 'minThreshold', 'unitCost', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+        isValidNonNegNumber(data.lastCountedQty, 10000000) &&
+        isValidDateStr(data.lastCountDate) &&
+        isValidNonNegNumber(data.minThreshold, 10000000) &&
+        isValidOptionalNumber(data, 'unitCost', 10000000) &&
+        isValidOptionalString(data, 'note', 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStocktakeEntry(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'itemId', 'itemName', 'date',
+          'previousQty', 'countedQty', 'unit', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'itemId', 'itemName', 'date',
+          'previousQty', 'countedQty', 'unit', 'note', 'createdBy', 'createdAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        isValidId(data.itemId) &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 140 &&
+        isValidDateStr(data.date) &&
+        isValidNonNegNumber(data.previousQty, 10000000) &&
+        isValidNonNegNumber(data.countedQty, 10000000) &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+        isValidOptionalString(data, 'note', 300) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSupplierPayment(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'kind', 'purchaseId', 'date',
+          'amount', 'paymentMethod', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'kind', 'purchaseId', 'supplierId', 'supplierName',
+          'date', 'amount', 'paymentMethod', 'note', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        data.kind == 'supplier_payment' &&
+        isValidId(data.purchaseId) &&
+        (!( 'supplierId' in data ) || isValidId(data.supplierId)) &&
+        isValidOptionalString(data, 'supplierName', 160) &&
+        isValidDateStr(data.date) &&
+        isValidPosNumber(data.amount, 100000000) &&
+        isValidPaymentMethod(data.paymentMethod) &&
+        isValidOptionalString(data, 'note', 300) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPeriodSnapshot(data, storeId, snapshotId) {
+      return data.keys().hasAll([
+          'id', 'storeId', 'ownerUid', 'start', 'end',
+          'openingStockValue', 'closingStockValue', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'storeId', 'ownerUid', 'start', 'end',
+          'openingStockValue', 'closingStockValue', 'updatedAt'
+        ]) &&
+        data.id == snapshotId &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        isValidDateStr(data.start) &&
+        isValidDateStr(data.end) &&
+        data.start <= data.end &&
+        isValidNonNegNumber(data.openingStockValue, 1000000000) &&
+        isValidNonNegNumber(data.closingStockValue, 1000000000) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'name', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'name', 'phone', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        isValidOptionalString(data, 'phone', 40) &&
+        isValidOptionalString(data, 'note', 300) &&
+        data.status in ['active', 'archived'] &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCreditEntry(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'customerId', 'kind', 'date', 'amount', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'customerId', 'kind', 'date', 'amount', 'paymentMethod', 'note', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        isValidId(data.customerId) &&
+        data.kind in ['credit_given', 'repayment'] &&
+        isValidDateStr(data.date) &&
+        isValidPosNumber(data.amount, 100000000) &&
+        (data.kind == 'repayment'
+          ? ('paymentMethod' in data && data.paymentMethod in ['cash', 'card', 'transfer'])
+          : !('paymentMethod' in data)) &&
+        isValidOptionalString(data, 'note', 300) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'name', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'name', 'phone', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        isValidOptionalString(data, 'phone', 40) &&
+        isValidOptionalString(data, 'note', 300) &&
+        data.status in ['active', 'archived'] &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, storeId) {
+      return data.keys().hasAll([
+          'storeId', 'ownerUid', 'entityType', 'entityId', 'action',
+          'summary', 'actor', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeId', 'ownerUid', 'entityType', 'entityId', 'action',
+          'summary', 'before', 'after', 'reason', 'actor', 'createdAt'
+        ]) &&
+        data.storeId == storeId &&
+        data.ownerUid == request.auth.uid &&
+        data.entityType in ['sale', 'return', 'purchase', 'supplier_payment', 'expense', 'cash', 'stock_item', 'stocktake', 'period_snapshot', 'customer', 'credit_entry', 'supplier', 'settings'] &&
+        data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128 &&
+        data.action in ['create', 'update', 'delete'] &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 240 &&
+        isValidOptionalString(data, 'before', 400) &&
+        isValidOptionalString(data, 'after', 400) &&
+        isValidOptionalString(data, 'reason', 300) &&
+        data.actor is string && data.actor.size() >= 1 && data.actor.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection: /authorizedUsers/{emailKey} (manual owner-controlled allowlist) ---
+    match /authorizedUsers/{emailKey} {
+      allow get: if isOwner() || (
+        isSignedIn() &&
+        request.auth.token.get('email_verified', false) == true &&
+        isValidEmailDocId(emailKey) &&
+        emailKey == callerEmail()
+      );
+      allow list: if isOwner();
+      allow create: if isOwner() &&
+        isValidEmailDocId(emailKey) &&
+        isValidAuthorizedUser(incoming(), emailKey) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner() &&
+        isValidEmailDocId(emailKey) &&
+        isValidAuthorizedUser(incoming(), emailKey) &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'note', 'status', 'grantedBy', 'updatedAt']);
+      allow delete: if isOwner() && isValidEmailDocId(emailKey);
+    }
+
+    // --- Legacy commerce collections (unused external-sales model — strictly denied) ---
+    match /appConfig/{docId} {
+      allow read, write: if false;
+    }
+
+    match /licenses/{userId} {
+      allow read, write: if false;
+    }
+
+    match /orders/{orderId} {
+      allow read, write: if false;
+    }
+
+    // --- Collection: /users/{userId} (PII strictly owner-only + authorized account gate) ---
+    match /users/{userId} {
+      allow get: if isAuthorizedAccount() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isAuthorizedAccount() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorizedAccount() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().storeId == existing().storeId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'locale', 'updatedAt']);
+      allow delete: if isAuthorizedAccount() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- Collection: /stores/{storeId} ---
+    match /stores/{storeId} {
+      allow get: if isAuthorizedAccount() && isValidId(storeId) && existing().ownerUid == request.auth.uid;
+      allow list: if isAuthorizedAccount() && existing().ownerUid == request.auth.uid;
+      allow create: if isAuthorizedAccount() &&
+        isValidId(storeId) &&
+        isValidStore(incoming(), storeId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorizedAccount() &&
+        isValidId(storeId) &&
+        existing().ownerUid == request.auth.uid &&
+        isValidStore(incoming(), storeId) &&
+        incoming().storeId == existing().storeId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName', 'ownerName', 'activity', 'locale', 'currency',
+          'dateFormat', 'timezone', 'expenseCategories', 'profitEstimation', 'updatedAt'
+        ]);
+      allow delete: if isAuthorizedAccount() && isValidId(storeId) && existing().ownerUid == request.auth.uid;
+
+      // Subcollection: dailySummaries
+      match /dailySummaries/{summaryId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(summaryId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(summaryId) &&
+          isValidDailySummary(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(summaryId) &&
+          isValidDailySummary(incoming(), storeId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'totalAmount', 'hasBreakdown', 'breakdown', 'note', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(summaryId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: returns
+      match /returns/{returnId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(returnId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(returnId) &&
+          isValidReturnRecord(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(returnId) &&
+          isValidReturnRecord(incoming(), storeId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'amount', 'refundMethod', 'reason', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(returnId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: purchases
+      match /purchases/{purchaseId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(purchaseId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(purchaseId) &&
+          isValidPurchaseRecord(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(purchaseId) &&
+          isValidPurchaseRecord(incoming(), storeId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'totalAmount', 'paidAmount', 'paymentMethod', 'supplier', 'note', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(purchaseId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: supplierPayments (dated settlements linked to purchases)
+      match /supplierPayments/{paymentId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(paymentId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(paymentId) &&
+          isValidSupplierPayment(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/stores/$(storeId)/purchases/$(incoming().purchaseId)) &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(paymentId) &&
+          isValidSupplierPayment(incoming(), storeId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().purchaseId == existing().purchaseId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'amount', 'paymentMethod', 'supplierName', 'note', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(paymentId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: periodSnapshots (period-scoped stock valuation for COGS/margin estimation)
+      match /periodSnapshots/{snapshotId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(snapshotId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(snapshotId) &&
+          isValidPeriodSnapshot(incoming(), storeId, snapshotId) &&
+          incoming().updatedAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(snapshotId) &&
+          isValidPeriodSnapshot(incoming(), storeId, snapshotId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().start == existing().start &&
+          incoming().end == existing().end &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['openingStockValue', 'closingStockValue', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(snapshotId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: expenses
+      match /expenses/{expenseId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(expenseId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(expenseId) &&
+          isValidExpenseRecord(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(expenseId) &&
+          isValidExpenseRecord(incoming(), storeId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'amount', 'category', 'paymentMethod', 'isCash', 'description', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(expenseId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: cashMovements
+      match /cashMovements/{movementId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(movementId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(movementId) &&
+          isValidCashMovement(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(movementId) &&
+          isValidCashMovement(incoming(), storeId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['movementType', 'date', 'amount', 'expectedAtCount', 'note', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(movementId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: stockItems
+      match /stockItems/{itemId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(itemId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(itemId) &&
+          isValidStockItem(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(itemId) &&
+          isValidStockItem(incoming(), storeId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'unit', 'lastCountedQty', 'lastCountDate', 'minThreshold', 'unitCost', 'note', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(itemId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: stocktakes (historical periodic counts; immutable after creation)
+      match /stocktakes/{stocktakeId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(stocktakeId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(stocktakeId) &&
+          isValidStocktakeEntry(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(stocktakeId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: customers (lightweight customer credit directory)
+      match /customers/{customerId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(customerId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(customerId) &&
+          isValidCustomer(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(customerId) &&
+          isValidCustomer(incoming(), storeId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'note', 'status', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(customerId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: creditEntries (customer credit given & repayments)
+      match /creditEntries/{entryId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(entryId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(entryId) &&
+          isValidCreditEntry(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/stores/$(storeId)/customers/$(incoming().customerId)) &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(entryId) &&
+          isValidCreditEntry(incoming(), storeId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().customerId == existing().customerId &&
+          incoming().kind == existing().kind &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'amount', 'paymentMethod', 'note', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(entryId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: suppliers (supplier directory linked to purchases & settlements)
+      match /suppliers/{supplierId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(supplierId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(supplierId) &&
+          isValidSupplier(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(supplierId) &&
+          isValidSupplier(incoming(), storeId) &&
+          existing().ownerUid == request.auth.uid &&
+          incoming().storeId == existing().storeId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'note', 'status', 'updatedAt']) &&
+          isStoreOwnerByParent(storeId);
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(supplierId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+
+      // Subcollection: auditLogs (append-only; updates forbidden)
+      match /auditLogs/{logId} {
+        allow get: if isSignedIn() && isValidId(storeId) && isValidId(logId) && isStoreOwnerByParent(storeId);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(logId) &&
+          isValidAuditLog(incoming(), storeId) &&
+          incoming().createdAt == request.time &&
+          isStoreOwnerByParent(storeId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(storeId) && isValidId(logId) && existing().ownerUid == request.auth.uid && isStoreOwnerByParent(storeId);
+      }
+    }
+  }
+}

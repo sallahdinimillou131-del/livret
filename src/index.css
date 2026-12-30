@@ -1,0 +1,298 @@
+@import "tailwindcss";
+
+@theme {
+  /* Existing Typography System with Robust Local/System Fallbacks */
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-arabic: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+
+  /* 60-30-10 Elevated Architectural Ledger Palette */
+  --color-canvas: #F4F5F3;
+  --color-surface: #FFFFFF;
+  --color-surface-tint: #F8F9F8;
+  --color-subtle: #ECEFED;
+  --color-border: #E1E5E0;
+  --color-border-strong: #C6CEC7;
+
+  --color-ink: #111A18;
+  --color-ink-secondary: #3F4D49;
+  --color-ink-muted: #606F6A;
+
+  --color-secondary: #0F1816;
+  --color-secondary-soft: #192623;
+  --color-obsidian: #0F1816;
+  --color-obsidian-soft: #192623;
+  --color-obsidian-hairline: #21302C;
+
+  --color-primary: #16423C;
+  --color-accent: #16423C;
+  --color-accent-hover: #0E2F2B;
+  --color-accent-soft: #EAF1EF;
+  --color-accent-border: #C2D5CF;
+
+  --color-brass: #B0803B;
+  --color-brass-ink: #855A1F;
+  --color-brass-light: #CFA25B;
+  --color-brass-soft: #F9F3E8;
+  --color-brass-border: #E8D2AA;
+
+  --color-positive: #146C43;
+  --color-positive-soft: #ECFDF3;
+  --color-warning: #9A6012;
+  --color-warning-soft: #FEF7EA;
+  --color-negative: #A62626;
+  --color-negative-soft: #FDF2F2;
+  --color-info: #1E4E6E;
+  --color-info-soft: #EDF4F8;
+  --color-info-border: #C4DAE9;
+
+  /* Elevation Scale */
+  --shadow-card: 0 1px 2px rgba(17, 26, 24, 0.03), 0 6px 20px -10px rgba(17, 26, 24, 0.06);
+  --shadow-elevated: 0 2px 6px rgba(17, 26, 24, 0.04), 0 16px 36px -16px rgba(17, 26, 24, 0.10);
+  --shadow-showcase: 0 28px 64px -18px rgba(15, 24, 22, 0.24), 0 8px 20px -10px rgba(15, 24, 22, 0.12);
+  --shadow-focus-pine: 0 0 0 3px rgba(22, 66, 60, 0.14);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  h1,
+  .font-serif-display {
+    font-family: var(--font-serif);
+    font-optical-sizing: auto;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid #16423C;
+    outline-offset: 2px;
+  }
+
+  /* Refined native <select> styling preserving 100% native behavior & accessibility */
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2343514D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 14px 14px;
+    padding-right: 2.1rem;
+  }
+
+  /* Arabic RTL typography & native control mirroring */
+  html[lang="ar"],
+  html[dir="rtl"] {
+    --font-sans: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif;
+    --font-serif: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Fraunces", Georgia, serif;
+    --font-display: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Fraunces", Georgia, serif;
+    font-family: var(--font-arabic);
+  }
+
+  html[lang="ar"] .font-display,
+  html[dir="rtl"] .font-display,
+  html[lang="ar"] h1,
+  html[dir="rtl"] h1,
+  html[lang="ar"] h2,
+  html[dir="rtl"] h2,
+  html[lang="ar"] h3,
+  html[dir="rtl"] h3 {
+    letter-spacing: 0 !important;
+    line-height: 1.35;
+  }
+
+  html[lang="ar"] .font-mono,
+  html[dir="rtl"] .font-mono {
+    font-family: "IBM Plex Mono", "IBM Plex Sans Arabic", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  html[dir="rtl"] select:not([multiple]):not([size]) {
+    background-position: left 0.7rem center;
+    padding-right: 0.75rem;
+    padding-left: 2.1rem;
+  }
+
+  html[dir="rtl"] input[type="email"],
+  html[dir="rtl"] input[type="url"],
+  html[dir="rtl"] input[type="tel"],
+  html[dir="rtl"] input[inputmode="decimal"],
+  html[dir="rtl"] input[type="date"] {
+    direction: ltr;
+    text-align: right;
+  }
+
+  .bidi-isolate {
+    unicode-bidi: isolate;
+  }
+}
+
+.livret-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E1E5E0;
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+}
+
+.livret-control {
+  border-radius: 10px;
+  border-color: #DCE1DC;
+  transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.livret-control:focus,
+.livret-control:focus-visible {
+  border-color: #16423C;
+  box-shadow: var(--shadow-focus-pine);
+  outline: none;
+}
+
+.livret-btn-primary {
+  background-color: #16423C;
+  color: #FFFFFF;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(15, 24, 22, 0.14);
+  transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.livret-btn-primary:hover:not(:disabled) {
+  background-color: #0E2F2B;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px -4px rgba(15, 24, 22, 0.28);
+}
+
+.livret-btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.livret-ledger-grid {
+  background-image:
+    radial-gradient(ellipse 75% 58% at 50% 0%, rgba(22, 66, 60, 0.055), transparent 72%),
+    linear-gradient(to right, rgba(22, 66, 60, 0.036) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 66, 60, 0.036) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px;
+}
+
+.livret-ledger-grid-fade {
+  position: relative;
+}
+
+.livret-ledger-grid-fade::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse 72% 60% at 22% 18%, rgba(22, 66, 60, 0.05), transparent 68%),
+    radial-gradient(ellipse 55% 48% at 85% 12%, rgba(176, 128, 59, 0.045), transparent 66%),
+    linear-gradient(to right, rgba(22, 66, 60, 0.038) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(22, 66, 60, 0.038) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.85) 68%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.85) 68%, rgba(0, 0, 0, 0) 100%);
+}
+
+.livret-ledger-grid-dark {
+  background-image:
+    radial-gradient(ellipse 70% 60% at 80% 0%, rgba(207, 162, 91, 0.08), transparent 65%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 34px 34px, 34px 34px;
+}
+
+@keyframes sheetSlideUp {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetSlideUp 170ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-fade-in {
+  animation: fadeIn 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up,
+  .animate-fade-in {
+    animation: none;
+  }
+  .livret-btn-primary:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 14mm 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111a18 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .livret-card {
+    box-shadow: none !important;
+    border-color: #d4dad4 !important;
+  }
+
+  .print\:hidden {
+    display: none !important;
+  }
+
+  section,
+  article {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
