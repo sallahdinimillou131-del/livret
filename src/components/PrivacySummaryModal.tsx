@@ -39,8 +39,8 @@ const PRIVACY_COPY: Record<
         body: 'Export ledger records to CSV or download a JSON backup (12 data collections; excludes shop settings and audit history) directly from Settings at any time.',
       },
       {
-        heading: 'External purchase & manual access',
-        body: 'Purchases are arranged and paid outside the app. Livret never collects payment card details or processes online payments. Access is enabled manually for your verified email address after payment confirmation.',
+        heading: 'Automatic access, no payments',
+        body: 'Anyone can register with Google or a verified email sign-in link and immediately open their own private Livret workspace. There is no manual approval, no payment collection, and no subscription.',
       },
       {
         heading: 'Permanent deletion',
@@ -72,8 +72,8 @@ const PRIVACY_COPY: Record<
         body: 'Exportez vos écritures en CSV ou téléchargez une sauvegarde JSON (12 collections de données ; hors paramètres et journal d’audit) depuis les Paramètres à tout moment.',
       },
       {
-        heading: 'Achat externe et accès manuel',
-        body: 'L’achat et le paiement se font en dehors de l’application. Livret ne collecte jamais de carte bancaire et ne traite aucun paiement en ligne. L’accès est activé manuellement pour votre adresse e-mail vérifiée après confirmation.',
+        heading: 'Accès automatique, sans paiement',
+        body: 'Toute personne peut s’inscrire avec Google ou un lien e-mail vérifié et ouvrir immédiatement son propre espace Livret privé. Aucune approbation manuelle, aucun paiement ni abonnement requis.',
       },
       {
         heading: 'Suppression définitive',
@@ -105,8 +105,8 @@ const PRIVACY_COPY: Record<
         body: 'Esporta il registro in CSV o scarica un backup JSON (12 raccolte di dati; esclusi impostazioni negozio e cronologia audit) dalle Impostazioni quando vuoi.',
       },
       {
-        heading: 'Acquisto esterno e accesso manuale',
-        body: 'Acquisto e pagamento avvengono fuori dall’app. Livret non raccoglie dati di carte né elabora pagamenti online. L’accesso viene attivato manualmente per la tua email verificata dopo la conferma.',
+        heading: 'Accesso automatico, senza pagamenti',
+        body: 'Chiunque può registrarsi con Google o tramite link email verificato e aprire subito il proprio spazio Livret privato. Nessuna approvazione manuale, nessun pagamento e nessun abbonamento.',
       },
       {
         heading: 'Eliminazione permanente',
@@ -138,8 +138,8 @@ const PRIVACY_COPY: Record<
         body: 'صدّر عمليات السجل إلى ملف CSV أو حمّل نسخة احتياطية JSON (12 مجموعة بيانات؛ باستثناء إعدادات المتجر وسجل التدقيق) مباشرة من الإعدادات في أي وقت.',
       },
       {
-        heading: 'شراء خارجي وتفعيل يدوي',
-        body: 'يتم الشراء والدفع خارج التطبيق مباشرة. لا يجمع Livret أبداً بيانات البطاقات البنكية ولا يعالج مدفوعات عبر الإنترنت. يُفعَّل الوصول يدوياً لبريدك الإلكتروني المؤكّد بعد تأكيد الدفع.',
+        heading: 'وصول تلقائي دون مدفوعات',
+        body: 'يمكن لأي شخص التسجيل عبر Google أو رابط البريد الإلكتروني المؤكّد وفتح مساحة عمل Livret الخاصة به فوراً. لا توجد موافقة يدوية أو تحصيل مدفوعات أو اشتراكات.',
       },
       {
         heading: 'الحذف النهائي',

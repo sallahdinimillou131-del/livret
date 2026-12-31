@@ -2225,50 +2225,19 @@ export interface AccessCheckResult {
 }
 
 /**
- * Checks whether the signed-in Firebase Auth account is authorized to open a Livret workspace.
- * Real security enforcement happens strictly inside Firestore Security Rules.
+ * Verifies that the signed-in Firebase Auth account has a verified email (or phone number)
+ * so Livret can open or automatically create their private isolated workspace.
+ * Real per-user isolation is enforced strictly inside Firestore Security Rules.
  */
 export async function checkMyAccessStatus(user: User): Promise<AccessCheckResult> {
   const email = normalizeEmailKey(user.email);
-  if (!user.emailVerified || !email || !isValidEmailFormat(email)) {
+  const hasVerifiedPhone =
+    typeof user.phoneNumber === 'string' && user.phoneNumber.trim().length >= 6;
+  if (!user.emailVerified && !hasVerifiedPhone) {
     return { allowed: false, isOwner: false, email, status: 'unverified' };
   }
-  if (isOwnerAccount(email, user.emailVerified)) {
-    return { allowed: true, isOwner: true, email, status: 'owner' };
-  }
-
-  const ref = doc(db, 'authorizedUsers', email);
-  try {
-    const snap = await getDocFromServer(ref);
-    if (!snap.exists()) {
-      return { allowed: false, isOwner: false, email, status: 'not_authorized' };
-    }
-    const status = snap.data().status;
-    if (status === 'active') {
-      return { allowed: true, isOwner: false, email, status: 'active' };
-    }
-    if (status === 'suspended') {
-      return { allowed: false, isOwner: false, email, status: 'suspended' };
-    }
-    if (status === 'revoked') {
-      return { allowed: false, isOwner: false, email, status: 'revoked' };
-    }
-    return { allowed: false, isOwner: false, email, status: 'not_authorized' };
-  } catch (err) {
-    // Allow cached lookup ONLY for offline resilience when the user previously loaded while active
-    const errMsg = err instanceof Error ? err.message : String(err);
-    if (errMsg.includes('client is offline') || errMsg.includes('unavailable')) {
-      try {
-        const cached = await getDoc(ref);
-        if (cached.exists() && cached.data().status === 'active') {
-          return { allowed: true, isOwner: false, email, status: 'active' };
-        }
-      } catch {
-        // Ignore cache failure and rethrow original error
-      }
-    }
-    throw err;
-  }
+  const isOwner = isOwnerAccount(email, user.emailVerified);
+  return { allowed: true, isOwner, email, status: isOwner ? 'owner' : 'active' };
 }
 
 export async function listAuthorizedUsers(): Promise<AuthorizedUserRecord[]> {

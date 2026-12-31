@@ -44,16 +44,16 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, Record<Locale, LegalDocContent
           body: 'Livret is a cloud-backed, single-owner daily business ledger and cashbook PWA designed for independent small retail shops. It is not a barcode POS terminal, certified statutory accounting software, a tax-filing engine, payroll software, or an online payment processor.',
         },
         {
-          heading: '2. External Purchase & Manual Activation',
-          body: 'All commercial purchases and payments happen directly outside the application. Livret contains no online checkout, payment-card forms, in-app pricing, or automatic recurring subscriptions. After confirming payment externally, the operator manually authorizes the verified email address.',
+          heading: '2. Automatic Self-Registration, No Payments',
+          body: 'Anyone can register for free using Google Sign-In or a verified passwordless email link and immediately access their own private workspace. Livret requires no manual approval, contains no online checkout or payment-card forms, and offers no paid subscriptions.',
         },
         {
           heading: '3. Account Isolation & Security',
-          body: 'Each authorized, verified email address (via Google Sign-In or passwordless email link) opens an isolated workspace bound to its authenticated owner UID. You are responsible for securing your email or Google account and devices.',
+          body: 'Each verified account opens an isolated workspace bound to its authenticated owner UID. You are responsible for securing your email or Google account and devices.',
         },
         {
-          heading: '4. Suspension, Revocation & Data Preservation',
-          body: 'If an account status is set to suspended or revoked, Firestore Security Rules immediately block cloud reads and writes. Existing shop records remain stored and are not automatically deleted. Open tabs re-check authorization when regaining focus or connectivity.',
+          heading: '4. Data Preservation & Deletion',
+          body: 'Your shop records remain stored under your account unless you permanently delete your workspace and account from Settings. Other users cannot read, modify, or delete your records.',
         },
         {
           heading: '5. Backups & Availability',
@@ -72,16 +72,16 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, Record<Locale, LegalDocContent
           body: 'Livret est une application web progressive (PWA) de cahier de gestion quotidien et de livre de caisse pour commerçants indépendants à propriétaire unique. Ce n’est pas une caisse enregistreuse à code-barres, ni un logiciel de comptabilité certifié, ni un outil fiscal ou de paie.',
         },
         {
-          heading: '2. Achat externe et activation manuelle',
-          body: 'Tous les achats et paiements s’effectuent directement en dehors de l’application. Livret n’intègre aucun paiement en ligne, formulaire de carte bancaire, tarif affiché ni abonnement automatique. L’accès est activé manuellement après confirmation externe du paiement.',
+          heading: '2. Inscription automatique, sans paiement',
+          body: 'Toute personne peut s’inscrire gratuitement avec Google ou un lien e-mail vérifié sans mot de passe et accéder immédiatement à son propre espace privé. Livret ne requiert aucune approbation manuelle, ne collecte aucun paiement et ne propose aucun abonnement.',
         },
         {
           heading: '3. Isolation et sécurité du compte',
-          body: 'Chaque adresse e-mail autorisée et vérifiée (via Google ou lien e-mail sans mot de passe) ouvre un espace isolé lié à son identifiant propriétaire. Vous êtes responsable de la sécurité de votre compte e-mail ou Google et de vos appareils.',
+          body: 'Chaque compte vérifié ouvre un espace isolé lié à son identifiant propriétaire authentifié. Vous êtes responsable de la sécurité de votre compte e-mail ou Google et de vos appareils.',
         },
         {
-          heading: '4. Suspension, révocation et conservation',
-          body: 'Un statut suspendu ou révoqué bloque immédiatement les lectures et écritures cloud via les règles Firestore. Les données enregistrées restent conservées et ne sont pas supprimées automatiquement. Les onglets ouverts revérifient l’autorisation au retour en ligne ou au focus.',
+          heading: '4. Conservation et suppression des données',
+          body: 'Vos données restent enregistrées sous votre compte tant que vous ne supprimez pas définitivement votre espace et votre compte depuis les Paramètres. Aucun autre utilisateur ne peut consulter, modifier ou supprimer vos données.',
         },
         {
           heading: '5. Sauvegardes et disponibilité',
@@ -100,16 +100,16 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, Record<Locale, LegalDocContent
           body: 'Livret è una PWA gestionale cloud per singolo titolare, pensata come registro quotidiano e libro cassa per piccoli negozi indipendenti. Non è un terminale POS con lettore barcode, né un software contabile certificato, fiscale o paghe.',
         },
         {
-          heading: '2. Acquisto esterno e attivazione manuale',
-          body: 'Tutti gli acquisti e i pagamenti avvengono direttamente fuori dall’applicazione. Livret non include checkout online, moduli per carte, prezzi interni o abbonamenti automatici. Dopo la conferma esterna del pagamento, l’operatore autorizza manualmente l’e-mail verificata.',
+          heading: '2. Registrazione automatica, senza pagamenti',
+          body: 'Chiunque può registrarsi gratuitamente con Google o un link e-mail verificato senza password e accedere subito al proprio spazio privato. Livret non richiede approvazione manuale, non raccoglie pagamenti e non prevede abbonamenti.',
         },
         {
           heading: '3. Isolamento e sicurezza dell’account',
-          body: 'Ogni indirizzo e-mail autorizzato e verificato (tramite Google o link e-mail senza password) apre uno spazio isolato legato al proprio UID proprietario. Sei responsabile della sicurezza del tuo account Google o e-mail e dei tuoi dispositivi.',
+          body: 'Ogni account verificato apre uno spazio isolato legato al proprio UID proprietario autenticato. Sei responsabile della sicurezza del tuo account Google o e-mail e dei tuoi dispositivi.',
         },
         {
-          heading: '4. Sospensione, revoca e conservazione',
-          body: 'Lo stato sospeso o revocato blocca immediatamente letture e scritture cloud tramite le regole Firestore. I dati salvati restano conservati e non vengono eliminati automaticamente. Le schede aperte riverificano l’autorizzazione al ritorno del focus o della rete.',
+          heading: '4. Conservazione ed eliminazione dei dati',
+          body: 'I tuoi dati restano archiviati nel tuo account finché non elimini definitivamente spazio e account dalle Impostazioni. Altri utenti non possono leggere, modificare o eliminare i tuoi dati.',
         },
         {
           heading: '5. Backup e disponibilità',
@@ -128,16 +128,16 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, Record<Locale, LegalDocContent
           body: 'Livret هو تطبيق ويب تقدمي (PWA) سحابي لمالك متجر واحد، مخصّص للتسيير اليومي وكتاب الصندوق للمتاجر المستقلة الصغيرة. وهو ليس جهاز كاشير (POS)، ولا نظاماً ضريبياً أو للرواتب، ولا برنامج محاسبة قانونية معتمداً.',
         },
         {
-          heading: '2. الشراء الخارجي والتفعيل اليدوي',
-          body: 'تتم جميع عمليات الشراء والدفع خارج التطبيق مباشرة. لا يتضمن Livret أي دفع إلكتروني أو نماذج بطاقات بنكية أو تسعير داخلي أو اشتراكات تلقائية. بعد تأكيد الدفع خارجياً، يفوّض المشغّل عنوان بريدك الإلكتروني المؤكّد يدوياً.',
+          heading: '2. التسجيل التلقائي دون مدفوعات',
+          body: 'يمكن لأي شخص التسجيل مجاناً عبر Google أو رابط بريد إلكتروني مؤكّد دون كلمة مرور والدخول فوراً إلى مساحة عمله الخاصة. لا يتطلب Livret موافقة يدوية ولا يجمع مدفوعات ولا يتضمن اشتراكات.',
         },
         {
           heading: '3. عزل الحساب والأمان',
-          body: 'يفتح كل بريد إلكتروني مفوّض ومؤكّد مساحة عمل معزولة مرتبطة بمعرف المالك الخاص به. أنت مسؤول عن حماية حساب Google أو البريد الإلكتروني وأجهزتك.',
+          body: 'يفتح كل حساب مؤكّد مساحة عمل معزولة مرتبطة بمعرف المالك الموثّق الخاص به. أنت مسؤول عن حماية حساب Google أو البريد الإلكتروني وأجهزتك.',
         },
         {
-          heading: '4. التعليق والإلغاء وحفظ البيانات',
-          body: 'تؤدي حالة الحساب المعلّق أو الملغى إلى منع القراءة والكتابة السحابية فوراً في قواعد أمان Firestore. تبقى سجلات المتجر السحابية محفوظة ولا تُحذف تلقائياً. وتعيد علامات التبويب المفتوحة التحقق من الصلاحية عند العودة أو استعادة الاتصال.',
+          heading: '4. حفظ البيانات وحذفها',
+          body: 'تبقى سجلات متجرك محفوظة ضمن حسابك ما لم تحذف مساحة عملك وحسابك نهائياً من الإعدادات. لا يمكن لأي مستخدم آخر قراءة بياناتك أو تعديلها أو حذفها.',
         },
         {
           heading: '5. النسخ الاحتياطي والتوافر',
@@ -163,7 +163,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, Record<Locale, LegalDocContent
         },
         {
           heading: '3. Isolation & Local Storage',
-          body: 'Firestore Security Rules bind every record to ownerUid == request.auth.uid under an active allowlisted email. Locally, browsers store UI preferences, an unsaved quick-entry draft, and an offline mutation queue for 6 core collections (cleared on confirmed sign-out or account deletion). Authenticated API calls use NetworkOnly in the service worker.',
+          body: 'Firestore Security Rules bind every record to ownerUid == request.auth.uid for verified authenticated users. Locally, browsers store UI preferences, an unsaved quick-entry draft, and an offline mutation queue for 6 core collections (cleared on confirmed sign-out or account deletion). Authenticated API calls use NetworkOnly in the service worker.',
         },
         {
           heading: '4. Export & Deletion',
@@ -187,7 +187,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, Record<Locale, LegalDocContent
         },
         {
           heading: '3. Isolation et stockage local',
-          body: 'Les règles Firestore lient chaque document à ownerUid == request.auth.uid sous une adresse e-mail active autorisée. Localement, le navigateur conserve les préférences d’interface, le brouillon rapide et la file hors ligne des 6 collections principales. Le service worker utilise NetworkOnly pour les appels authentifiés.',
+          body: 'Les règles Firestore lient chaque document à ownerUid == request.auth.uid pour les utilisateurs authentifiés vérifiés. Localement, le navigateur conserve les préférences d’interface, le brouillon rapide et la file hors ligne des 6 collections principales. Le service worker utilise NetworkOnly pour les appels authentifiés.',
         },
         {
           heading: '4. Export et suppression',
@@ -211,7 +211,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, Record<Locale, LegalDocContent
         },
         {
           heading: '3. Isolamento e archiviazione locale',
-          body: 'Le regole Firestore legano ogni record a ownerUid == request.auth.uid per un’e-mail attiva autorizzata. In locale il browser memorizza preferenze UI, bozza rapida e coda offline delle 6 raccolte principali. Il service worker usa NetworkOnly per le richieste autenticate.',
+          body: 'Le regole Firestore legano ogni record a ownerUid == request.auth.uid per gli utenti autenticati verificati. In locale il browser memorizza preferenze UI, bozza rapida e coda offline delle 6 raccolte principali. Il service worker usa NetworkOnly per le richieste autenticate.',
         },
         {
           heading: '4. Esportazione ed eliminazione',
@@ -235,7 +235,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, Record<Locale, LegalDocContent
         },
         {
           heading: '3. العزل والتخزين المحلي',
-          body: 'تربط قواعد أمان Firestore كل سجل بمعرف المالك الموثّق لبريد إلكتروني مفوّض ونشط. محلياً، يحتفظ المتصفح بتفضيلات الواجهة، ومسودة الإدخال السريع، وطابور التعديلات دون اتصال لـ 6 مجموعات أساسية. يستخدم عامل الخدمة (Service Worker) وضع NetworkOnly لطلبات الحساب الموثّقة.',
+          body: 'تربط قواعد أمان Firestore كل سجل بمعرف المالك الموثّق للمستخدمين المسجّلين ذوي الحسابات المؤكّدة. محلياً، يحتفظ المتصفح بتفضيلات الواجهة، ومسودة الإدخال السريع، وطابور التعديلات دون اتصال لـ 6 مجموعات أساسية. يستخدم عامل الخدمة (Service Worker) وضع NetworkOnly لطلبات الحساب الموثّقة.',
         },
         {
           heading: '4. التصدير والحذف',

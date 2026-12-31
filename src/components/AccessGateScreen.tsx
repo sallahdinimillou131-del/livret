@@ -51,7 +51,7 @@ const COPY: Record<
     dataNote:
       'Existing shop records remain preserved and are never deleted when access is suspended or revoked.',
     externalNote:
-      'Purchases are completed directly outside the app. Once confirmed, access is activated manually for your email address.',
+      'Registration is automatic and free. Sign in with Google or a verified email link to open your private workspace immediately.',
     retry: 'Check access again',
     checking: 'Checking…',
     signOut: 'Sign out',
@@ -79,7 +79,7 @@ const COPY: Record<
     dataNote:
       'Les données de boutique existantes restent conservées et ne sont pas supprimées en cas de suspension ou de révocation.',
     externalNote:
-      'L’achat est effectué en dehors de l’application. Une fois confirmé, l’accès est activé manuellement pour votre adresse e-mail.',
+      'L’inscription est automatique et gratuite. Connectez-vous avec Google ou un lien e-mail vérifié pour ouvrir immédiatement votre espace privé.',
     retry: 'Vérifier à nouveau',
     checking: 'Vérification…',
     signOut: 'Se déconnecter',
@@ -107,7 +107,7 @@ const COPY: Record<
     dataNote:
       'I dati esistenti del negozio restano conservati e non vengono eliminati in caso di sospensione o revoca.',
     externalNote:
-      'L’acquisto avviene fuori dall’app. Dopo la conferma, l’accesso viene attivato manualmente per la tua email.',
+      'La registrazione è automatica e gratuita. Accedi con Google o con un link email verificato per aprire subito il tuo spazio privato.',
     retry: 'Verifica di nuovo',
     checking: 'Verifica…',
     signOut: 'Esci',
@@ -135,7 +135,7 @@ const COPY: Record<
     dataNote:
       'تبقى سجلات متجرك الحالية محفوظة ولا تُحذف أبداً عند تعليق الوصول أو إلغائه.',
     externalNote:
-      'يتم الشراء مباشرة خارج التطبيق. وبمجرد تأكيده، يُفعَّل الوصول يدوياً لعنوان بريدك الإلكتروني.',
+      'التسجيل تلقائي ومجاني. سجّل الدخول عبر Google أو رابط البريد الإلكتروني المؤكّد لفتح مساحة عملك الخاصة فوراً.',
     retry: 'إعادة التحقق من الوصول',
     checking: 'جارٍ التحقق…',
     signOut: 'تسجيل الخروج',

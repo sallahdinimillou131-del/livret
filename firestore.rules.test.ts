@@ -23,8 +23,8 @@ import {
 /**
  * Executable Firestore Security Rules Test Suite (26 scenarios)
  * Covers original 13 Dirty Dozen & owner-isolation invariants PLUS
- * 13 manual owner-controlled allowlist, reactivation, PII isolation,
- * immutability, parent-reference, and legacy payment lockdown checks.
+ * 13 public self-registration, verified-user gating, PII isolation,
+ * immutability, parent-reference, legacy allowlist restriction, and payment lockdown checks.
  *
  * Run with JDK 21+ installed:
  *   npm run test:rules
@@ -233,13 +233,18 @@ async function run() {
     await assertFails(getDoc(doc(userADb, 'orders', 'ord_a')));
     await assertFails(getDoc(doc(ownerDb, 'orders', 'ord_a')));
 
-    // 15. Unauthorized signed-in user cannot create or access a store
-    await assertFails(setDoc(doc(strangerDb, 'stores', 'store_stranger'), makeStoreDoc('user_stranger', 'store_stranger')));
+    // 15. Any verified signed-in user can self-register their OWN isolated store, never another user's
+    await assertSucceeds(setDoc(doc(strangerDb, 'stores', 'store_stranger'), makeStoreDoc('user_stranger', 'store_stranger')));
+    await assertSucceeds(getDoc(doc(strangerDb, 'stores', 'store_stranger')));
+    await assertFails(getDoc(doc(strangerDb, 'stores', 'store_a')));
+    await assertFails(getDoc(doc(strangerDb, 'stores', 'store_a', 'dailySummaries', 's1')));
 
-    // 16. Suspended and revoked users cannot read or write their store (data remains preserved)
-    await assertFails(getDoc(doc(suspendedDb, 'stores', 'store_suspended')));
-    await assertFails(getDoc(doc(suspendedDb, 'stores', 'store_suspended', 'dailySummaries', 'ss1')));
-    await assertFails(setDoc(doc(revokedDb, 'stores', 'store_rev'), makeStoreDoc('user_rev', 'store_rev')));
+    // 16. Verified users with legacy suspended/revoked allowlist docs can still access ONLY their own store
+    await assertSucceeds(getDoc(doc(suspendedDb, 'stores', 'store_suspended')));
+    await assertSucceeds(getDoc(doc(suspendedDb, 'stores', 'store_suspended', 'dailySummaries', 'ss1')));
+    await assertSucceeds(setDoc(doc(revokedDb, 'stores', 'store_rev'), makeStoreDoc('user_rev', 'store_rev')));
+    await assertFails(getDoc(doc(revokedDb, 'stores', 'store_suspended')));
+    await assertFails(getDoc(doc(suspendedDb, 'stores', 'store_a')));
 
     // 17. Verified customer can read ONLY their own allowlist doc, never list or read others
     await assertSucceeds(getDoc(doc(userADb, 'authorizedUsers', 'a@example.com')));
@@ -302,7 +307,7 @@ async function run() {
     await assertFails(setDoc(doc(unverifiedDb, 'stores', 'store_unv'), makeStoreDoc('user_unv', 'store_unv')));
 
     // --- 4 Additional Staging Validation Scenarios (23-26) ---
-    // 23. Reactivation restores customer access to preserved records
+    // 23. Owner can still maintain legacy allowlist records without gaining access to customer stores
     await assertSucceeds(
       updateDoc(doc(ownerDb, 'authorizedUsers', 'suspended@example.com'), {
         status: 'active',
@@ -310,9 +315,9 @@ async function run() {
         updatedAt: serverTimestamp(),
       })
     );
-    await assertSucceeds(getDoc(doc(suspendedDb, 'stores', 'store_suspended', 'dailySummaries', 'ss1')));
+    await assertFails(getDoc(doc(ownerDb, 'stores', 'store_suspended', 'dailySummaries', 'ss1')));
 
-    // 24. /users/{userId} PII isolation (no cross-user read, no list, revoked denied)
+    // 24. /users/{userId} PII isolation (no cross-user read, no list, own profile allowed for verified user)
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'users', 'user_a'), {
         uid: 'user_a',
@@ -328,6 +333,17 @@ async function run() {
     await assertFails(getDoc(doc(userBDb, 'users', 'user_a')));
     await assertFails(getDocs(collection(userADb, 'users')));
     await assertFails(getDoc(doc(revokedDb, 'users', 'user_a')));
+    await assertSucceeds(
+      setDoc(doc(revokedDb, 'users', 'user_rev'), {
+        uid: 'user_rev',
+        storeId: 'store_rev',
+        displayName: 'User Rev',
+        email: 'revoked@example.com',
+        locale: 'en',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
 
     // 25. Immutable authorizedUsers fields & immutable stocktakes
     await assertFails(

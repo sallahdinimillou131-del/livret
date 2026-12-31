@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { LivretLogo, LivretSymbol } from './components/brand/LivretLogo';
 import {
+  getRedirectResult,
   isSignInWithEmailLink,
   onAuthStateChanged,
   sendSignInLinkToEmail,
@@ -83,7 +84,11 @@ import {
   getLocalDateISO,
   triggerDownload,
 } from './utils/calculations';
-import { WelcomeScreen } from './components/WelcomeScreen';
+import {
+  GOOGLE_REDIRECT_PENDING_KEY,
+  WelcomeScreen,
+  mapFirebaseAuthError,
+} from './components/WelcomeScreen';
 import { QuickEntrySheet, type EditableRecord } from './components/QuickEntrySheet';
 import { ConfirmDialog, ToastNotification } from './components/ui/Primitives';
 import { HomeView } from './components/views/HomeView';
@@ -164,6 +169,34 @@ function readPendingEmailLink(): { email: string; locale?: Locale; currency?: Cu
     // Ignore storage error
   }
   return null;
+}
+
+function readPendingGoogleRedirect(): { locale?: Locale; currency?: CurrencyCode } | null {
+  try {
+    const raw = window.sessionStorage.getItem(GOOGLE_REDIRECT_PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { locale?: unknown; currency?: unknown };
+    return {
+      locale:
+        typeof parsed.locale === 'string' && VALID_LOCALES.includes(parsed.locale as Locale)
+          ? (parsed.locale as Locale)
+          : undefined,
+      currency:
+        typeof parsed.currency === 'string' && VALID_CURRENCIES.includes(parsed.currency as CurrencyCode)
+          ? (parsed.currency as CurrencyCode)
+          : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function clearPendingGoogleRedirect() {
+  try {
+    window.sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+  } catch {
+    // Ignore storage error
+  }
 }
 
 function cleanAuthUrl() {
@@ -357,6 +390,7 @@ export default function App() {
   const [emailLinkError, setEmailLinkError] = useState<string | null>(null);
   const pendingAuthParamsRef = useRef<EnsureStoreParams | undefined>(undefined);
   const handledEmailLinkRef = useRef(false);
+  const handledRedirectRef = useRef(false);
   const lastUidRef = useRef<string | null>(null);
   const loadRequestIdRef = useRef(0);
 
@@ -405,6 +439,43 @@ export default function App() {
   // Startup Firestore connectivity probe
   useEffect(() => {
     void testConnection();
+  }, []);
+
+  // Complete Google signInWithRedirect flow once on startup
+  useEffect(() => {
+    if (handledRedirectRef.current) return;
+    handledRedirectRef.current = true;
+
+    const pending = readPendingGoogleRedirect();
+    if (pending) {
+      const nextLocale = pending.locale ?? uiLocale;
+      const nextCurrency = pending.currency ?? uiCurrency;
+      pendingAuthParamsRef.current = { locale: nextLocale, currency: nextCurrency };
+      if (pending.locale) setUiLocale(pending.locale);
+      if (pending.currency) setUiCurrency(pending.currency);
+      saveUiPrefs({ locale: nextLocale, currency: nextCurrency });
+    }
+
+    void getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          clearPendingGoogleRedirect();
+          cleanAuthUrl();
+        } else if (pending) {
+          clearPendingGoogleRedirect();
+        }
+      })
+      .catch((err) => {
+        const errorLocale = pending?.locale ?? uiLocale;
+        clearPendingGoogleRedirect();
+        cleanAuthUrl();
+        setEmailLinkError(mapFirebaseAuthError(err, errorLocale));
+        if (!auth.currentUser) {
+          setMode('welcome');
+        }
+      });
+    // Run once on startup
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Complete passwordless Email-Link verification when returning from inbox
@@ -462,7 +533,7 @@ export default function App() {
       setCheckingAccess(true);
 
       try {
-        // Gate workspace access against the owner-controlled manual allowlist BEFORE reading or creating any workspace data.
+        // Verify the signed-in account has a verified email/phone before opening or auto-creating its private workspace.
         const access = await checkMyAccessStatus(user);
         if (isStale()) return;
 
@@ -535,13 +606,6 @@ export default function App() {
         );
       } catch (err) {
         if (isStale()) return;
-        if (isPermissionDeniedError(err)) {
-          setIsAppOwner(false);
-          setAccessDeniedEmail((user.email ?? '').trim().toLowerCase());
-          setAccessDeniedStatus('not_authorized');
-          setMode('access_denied');
-          return;
-        }
         setCloudError(APP_MESSAGES[uiLocale].cloudLoadError);
         setMode('load_error');
       } finally {
@@ -590,72 +654,26 @@ export default function App() {
       }
       lastUidRef.current = user.uid;
 
-      const params = pendingAuthParamsRef.current;
+      let params = pendingAuthParamsRef.current;
       pendingAuthParamsRef.current = undefined;
+      if (!params) {
+        const pendingRedirect = readPendingGoogleRedirect();
+        if (pendingRedirect) {
+          const nextLocale = pendingRedirect.locale ?? uiLocale;
+          const nextCurrency = pendingRedirect.currency ?? uiCurrency;
+          params = { locale: nextLocale, currency: nextCurrency };
+          if (pendingRedirect.locale) setUiLocale(pendingRedirect.locale);
+          if (pendingRedirect.currency) setUiCurrency(pendingRedirect.currency);
+          saveUiPrefs({ locale: nextLocale, currency: nextCurrency });
+          clearPendingGoogleRedirect();
+        }
+      }
       await loadAuthenticatedWorkspace(user, params);
     });
     return () => unsubscribe();
     // Subscribe once; initial prefs are captured cleanly at mount / via pendingAuthParamsRef
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Re-verify manual allowlist access when a non-owner cloud tab regains focus or connectivity
-  useEffect(() => {
-    if (mode !== 'cloud' || !currentUser || isAppOwner) return;
-    let cancelled = false;
-    let checking = false;
-
-    const recheckAccess = async () => {
-      if (cancelled || checking || !navigator.onLine) return;
-      if (lastUidRef.current !== currentUser.uid) return;
-      checking = true;
-      try {
-        const access = await checkMyAccessStatus(currentUser);
-        if (cancelled || lastUidRef.current !== currentUser.uid) return;
-        if (!access.allowed) {
-          const deniedStatus: Exclude<AccessCheckStatus, 'owner' | 'active'> =
-            access.status === 'owner' || access.status === 'active'
-              ? 'not_authorized'
-              : access.status;
-          setIsAppOwner(false);
-          setTruncatedCollections([]);
-          setState(createEmptyStoreState({ locale: uiLocale, currency: uiCurrency }));
-          setAccessDeniedEmail(access.email);
-          setAccessDeniedStatus(deniedStatus);
-          setMode('access_denied');
-        }
-      } catch (err) {
-        if (cancelled || lastUidRef.current !== currentUser.uid) return;
-        if (isPermissionDeniedError(err)) {
-          setIsAppOwner(false);
-          setTruncatedCollections([]);
-          setState(createEmptyStoreState({ locale: uiLocale, currency: uiCurrency }));
-          setAccessDeniedEmail((currentUser.email ?? '').trim().toLowerCase());
-          setAccessDeniedStatus('not_authorized');
-          setMode('access_denied');
-        }
-      } finally {
-        checking = false;
-      }
-    };
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void recheckAccess();
-      }
-    };
-    const onOnline = () => {
-      void recheckAccess();
-    };
-
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('online', onOnline);
-    return () => {
-      cancelled = true;
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('online', onOnline);
-    };
-  }, [mode, currentUser, isAppOwner, uiLocale, uiCurrency]);
 
   const activeLocale: Locale = mode === 'cloud' ? state.settings.locale : uiLocale;
   const activeCurrency: CurrencyCode = mode === 'cloud' ? state.settings.currency : uiCurrency;
@@ -879,24 +897,6 @@ export default function App() {
       showToast(msg.conflictReloaded, 'neutral');
       return;
     }
-    if (isPermissionDeniedError(err) && currentUser) {
-      try {
-        const access = await checkMyAccessStatus(currentUser);
-        if (!access.allowed) {
-          const deniedStatus: Exclude<AccessCheckStatus, 'owner' | 'active'> =
-            access.status === 'owner' || access.status === 'active'
-              ? 'not_authorized'
-              : access.status;
-          setIsAppOwner(false);
-          setAccessDeniedEmail(access.email);
-          setAccessDeniedStatus(deniedStatus);
-          setMode('access_denied');
-          return;
-        }
-      } catch {
-        // Fall through to standard error toast if access probe fails
-      }
-    }
     setSaveStateLabel(t.status.saveError);
     showToast(msg.saveError, 'error');
   };
@@ -950,29 +950,14 @@ export default function App() {
       if (res.authBlocked) {
         showToast(
           state.settings.locale === 'fr'
-            ? 'Synchronisation suspendue : vérifiez votre autorisation d’accès. Vos écritures locales restent conservées.'
+            ? 'Synchronisation suspendue : vérifiez votre connexion au compte. Vos écritures locales restent conservées.'
             : state.settings.locale === 'it'
-              ? 'Sincronizzazione sospesa: verifica l’autorizzazione di accesso. Le voci locali restano conservate.'
+              ? 'Sincronizzazione sospesa: verifica la sessione del tuo account. Le voci locali restano conservate.'
               : state.settings.locale === 'ar'
-                ? 'توقّفت المزامنة: تعذّر التحقق من صلاحية الحساب. سجلاتك المحلية محفوظة بأمان.'
-                : 'Sync paused: account access denied. Your queued local records remain safely preserved.',
+                ? 'توقّفت المزامنة: تعذّر التحقق من جلسة حسابك. سجلاتك المحلية محفوظة بأمان.'
+                : 'Sync paused: unable to verify your account session. Your queued local records remain safely preserved.',
           'error'
         );
-        try {
-          const access = await checkMyAccessStatus(currentUser);
-          if (!access.allowed) {
-            const deniedStatus: Exclude<AccessCheckStatus, 'owner' | 'active'> =
-              access.status === 'owner' || access.status === 'active'
-                ? 'not_authorized'
-                : access.status;
-            setIsAppOwner(false);
-            setAccessDeniedEmail(access.email);
-            setAccessDeniedStatus(deniedStatus);
-            setMode('access_denied');
-          }
-        } catch {
-          // Keep user on screen with preserved local queue
-        }
         return;
       }
       if (res.syncedCount > 0) {
@@ -2851,7 +2836,7 @@ export default function App() {
               settings={state.settings}
               existingState={state}
               userEmail={currentUser?.email}
-              isAppOwner={isAppOwner}
+              isAppOwner={false}
               ownerUid={currentUser?.uid ?? null}
               isSaving={isSaving}
               onUpdateSettings={handleUpdateSettings}

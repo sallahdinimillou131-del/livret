@@ -12,7 +12,7 @@ import { LivretLogo, LivretSymbol } from './brand/LivretLogo';
 import { PrivacySummaryModal } from './PrivacySummaryModal';
 import { LegalDocumentModal } from './LegalDocumentModal';
 import { LEGAL_DOCUMENTS, LEGAL_DOC_KEYS, type LegalDocKey } from '../data/legalDrafts';
-import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, signInWithRedirect } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import {
   CURRENCY_OPTIONS,
@@ -37,6 +37,8 @@ interface WelcomeScreenProps {
   onAuthReady: (params: EnsureStoreParams) => void;
 }
 
+export const GOOGLE_REDIRECT_PENDING_KEY = 'livret_google_redirect_pending';
+
 const AUTH_ERRORS: Record<Locale, Record<string, string>> = {
   en: {
     invalidEmail: 'Please enter a valid email address.',
@@ -46,6 +48,7 @@ const AUTH_ERRORS: Record<Locale, Record<string, string>> = {
     expiredLink: 'This sign-in link has expired or was already used. Request a fresh link below.',
     mismatchEmail: 'That email address does not match the sign-in link. Check and try again.',
     popupClosed: 'Google sign-in was cancelled before completing.',
+    popupBlocked: 'Popup was blocked by your browser. Allow popups for this site or try again.',
     generic: 'Sign-in could not be completed. Please try again.',
   },
   fr: {
@@ -56,6 +59,7 @@ const AUTH_ERRORS: Record<Locale, Record<string, string>> = {
     expiredLink: 'Ce lien de connexion a expiré ou a déjà été utilisé. Demandez un nouveau lien.',
     mismatchEmail: 'Cette adresse e-mail ne correspond pas au lien de connexion.',
     popupClosed: 'La connexion Google a été annulée.',
+    popupBlocked: 'La fenêtre popup a été bloquée par votre navigateur. Autorisez les popups ou réessayez.',
     generic: 'Impossible de terminer la connexion. Veuillez réessayer.',
   },
   it: {
@@ -66,6 +70,7 @@ const AUTH_ERRORS: Record<Locale, Record<string, string>> = {
     expiredLink: 'Questo link è scaduto o è già stato usato. Richiedine uno nuovo.',
     mismatchEmail: 'Questo indirizzo e-mail non corrisponde al link di accesso.',
     popupClosed: 'L’accesso con Google è stato annullato.',
+    popupBlocked: 'Il popup è stato bloccato dal browser. Consenti i popup o riprova.',
     generic: 'Accesso non riuscito. Riprova.',
   },
   ar: {
@@ -76,11 +81,12 @@ const AUTH_ERRORS: Record<Locale, Record<string, string>> = {
     expiredLink: 'انتهت صلاحية رابط الدخول هذا أو تم استخدامه مسبقاً. اطلب رابطاً جديداً أدناه.',
     mismatchEmail: 'عنوان البريد الإلكتروني هذا لا يطابق رابط الدخول. تحقّق وأعد المحاولة.',
     popupClosed: 'تم إلغاء تسجيل الدخول عبر Google قبل إكماله.',
+    popupBlocked: 'تم حظر النافذة المنبثقة من طرف المتصفح. اسمح بالنوافذ المنبثقة أو أعد المحاولة.',
     generic: 'تعذّر إكمال تسجيل الدخول. يرجى المحاولة مرة أخرى.',
   },
 };
 
-function mapFirebaseAuthError(err: unknown, locale: Locale): string {
+export function mapFirebaseAuthError(err: unknown, locale: Locale): string {
   const code = (err as { code?: string })?.code ?? '';
   const msgs = AUTH_ERRORS[locale] ?? AUTH_ERRORS.en;
   if (code === 'auth/invalid-email') return msgs.invalidEmail;
@@ -89,6 +95,7 @@ function mapFirebaseAuthError(err: unknown, locale: Locale): string {
   if (code === 'auth/too-many-requests') return msgs.tooManyRequests;
   if (code === 'auth/expired-action-code' || code === 'auth/invalid-action-code') return msgs.expiredLink;
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return msgs.popupClosed;
+  if (code === 'auth/popup-blocked') return msgs.popupBlocked;
   return msgs.generic;
 }
 
@@ -110,6 +117,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   const [sentToEmail, setSentToEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState<'email' | 'google' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<string | null>(null);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKey | null>(null);
 
@@ -145,6 +153,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setGoogleError(null);
     const trimmed = email.trim().toLowerCase();
     const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
     if (!isValidEmail) {
@@ -184,16 +193,47 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   const handleGoogleSignIn = async () => {
     if (busy) return;
     setError(null);
+    setGoogleError(null);
     setBusy('google');
+    const params: EnsureStoreParams = { locale, currency };
+    onAuthReady(params);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    let redirecting = false;
     try {
-      onAuthReady({ locale, currency });
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
       await signInWithPopup(auth, provider);
     } catch (err) {
-      setError(mapFirebaseAuthError(err, locale));
+      const code = (err as { code?: string })?.code ?? '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-browser'
+      ) {
+        try {
+          window.sessionStorage.setItem(
+            GOOGLE_REDIRECT_PENDING_KEY,
+            JSON.stringify({ locale, currency })
+          );
+        } catch {
+          // Ignore storage restrictions
+        }
+        try {
+          redirecting = true;
+          await signInWithRedirect(auth, provider);
+          return;
+        } catch (redirectErr) {
+          redirecting = false;
+          try {
+            window.sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+          } catch {
+            // Ignore storage restrictions
+          }
+          setGoogleError(mapFirebaseAuthError(redirectErr, locale));
+        }
+      } else {
+        setGoogleError(mapFirebaseAuthError(err, locale));
+      }
     } finally {
-      setBusy(null);
+      if (!redirecting) setBusy(null);
     }
   };
 
@@ -471,6 +511,15 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                           )}
                           <span>{t.welcome.googleBtn}</span>
                         </button>
+
+                        {googleError && (
+                          <p
+                            role="alert"
+                            className="text-xs font-medium text-[#A62626] bg-[#FDF2F2] border border-[#F3C8C8] px-3 py-2.5 rounded-[10px] leading-relaxed"
+                          >
+                            {googleError}
+                          </p>
+                        )}
                       </>
                     )}
 

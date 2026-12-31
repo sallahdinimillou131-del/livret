@@ -74,14 +74,7 @@ service cloud.firestore {
     }
 
     function isAuthorizedAccount() {
-      return isOwner() || (
-        isSignedIn() &&
-        request.auth.token.get('email_verified', false) == true &&
-        callerEmail().size() >= 3 &&
-        isValidEmailDocId(callerEmail()) &&
-        exists(/databases/$(database)/documents/authorizedUsers/$(callerEmail())) &&
-        get(/databases/$(database)/documents/authorizedUsers/$(callerEmail())).data.status == 'active'
-      );
+      return isVerifiedUser();
     }
 
     function isValidAuthorizedUser(data, emailKey) {
